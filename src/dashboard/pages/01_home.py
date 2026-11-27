@@ -1,28 +1,35 @@
 """
-01_home.py — Home / Overview screen.
-
-Spec requirements:
-  ✅ 6 KPI tiles: Avg ROE, Median P/E, Median D/E, Total, Median Rev CAGR 5yr, Debt-Free count
-  ✅ Sector donut chart (11 sectors, company count)
-  ✅ Top-5 by composite quality score
-  ✅ Year selector 2019–2024 in sidebar — all metrics update
+01_home.py — Executive Market Overview & Macro Intelligence Screen.
 """
 
-import os, sys
+import os
+import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
 
-import plotly.express as px
-import streamlit as st
-import pandas as pd
 import sqlite3
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
 
-from src.dashboard.utils.db import get_sectors, get_companies
+from src.dashboard.utils.db import get_companies
+from src.dashboard.utils.ui import inject_locomotive_ui, render_locomotive_ticker, render_page_header, apply_plotly_locomotive
 
-st.header('🏠 Market Overview')
-
-# ── Year selector ─────────────────────────────────────────────────────────────
 DB_PATH = os.getenv('DB_PATH', 'data/nifty100.db')
 
+# ── Inject Locomotive Styles & Live Ticker ────────────────────────────────────
+inject_locomotive_ui()
+render_locomotive_ticker()
+
+# ── Page Header ───────────────────────────────────────────────────────────────
+render_page_header(
+    title="🏠 Nifty 100 Market Overview & Macro Intelligence",
+    subtitle="Longitudinal Macroeconomic Performance, Sector Capital Concentration & Fundamental Benchmarks",
+    badge_text="11 Broad Sectors",
+    badge_class="badge-blue"
+)
+
+# ── Sidebar Year Selector ─────────────────────────────────────────────────────
 with sqlite3.connect(DB_PATH) as conn:
     years = pd.read_sql(
         "SELECT DISTINCT SUBSTR(year,1,4) AS yr FROM financial_ratios ORDER BY yr",
@@ -30,96 +37,153 @@ with sqlite3.connect(DB_PATH) as conn:
     )['yr'].tolist()
 
 year_options = [y for y in years if 2019 <= int(y) <= 2024]
-selected_yr  = st.sidebar.selectbox('📅 Select Year', year_options, index=len(year_options)-1)
-year_str     = f'{selected_yr}-03'   # assume March year-end as default
+selected_yr = st.sidebar.selectbox('📅 Fiscal Year Horizon', year_options, index=len(year_options)-1)
 
 @st.cache_data(ttl=600)
-def load_year_data(yr_str: str) -> pd.DataFrame:
+def load_macro_data(yr: str) -> pd.DataFrame:
     with sqlite3.connect(DB_PATH) as conn:
         return pd.read_sql("""
             SELECT fr.*, mc.pe_ratio, mc.pb_ratio, mc.market_cap_crore,
-                   s.broad_sector, c.company_name
+                   s.broad_sector, s.sub_sector, c.company_name
             FROM financial_ratios fr
             LEFT JOIN market_cap mc
-                   ON fr.company_id=mc.company_id
-                  AND mc.year=CAST(SUBSTR(fr.year,1,4) AS INTEGER)
-            LEFT JOIN sectors s ON fr.company_id=s.company_id
-            LEFT JOIN companies c ON fr.company_id=c.id
-            WHERE fr.year=?
-        """, conn, params=(yr_str,))
+                   ON fr.company_id = mc.company_id
+                  AND mc.year = CAST(? AS INTEGER)
+            LEFT JOIN sectors s ON fr.company_id = s.company_id
+            LEFT JOIN companies c ON fr.company_id = c.id
+            WHERE SUBSTR(fr.year, 1, 4) = ?
+        """, conn, params=(yr, yr))
 
-df = load_year_data(year_str)
+df = load_macro_data(selected_yr)
 
 if df.empty:
-    # Fallback to latest year if selected year has no data
+    st.warning(f"No financial records found for FY{selected_yr}. Showing latest available.")
     with sqlite3.connect(DB_PATH) as conn:
-        latest = pd.read_sql(
-            "SELECT MAX(year) AS yr FROM financial_ratios", conn
-        ).iloc[0]['yr']
-    df = load_year_data(latest)
-    st.caption(f'ℹ️ Data for {selected_yr} not available — showing {latest[:4]}')
+        latest_yr = pd.read_sql("SELECT MAX(SUBSTR(year,1,4)) AS yr FROM financial_ratios", conn).iloc[0]['yr']
+    df = load_macro_data(latest_yr)
+    selected_yr = latest_yr
 
-# ── 6 KPI tiles ───────────────────────────────────────────────────────────────
-st.subheader(f'Key Metrics — {selected_yr}')
-c1, c2, c3, c4, c5, c6 = st.columns(6)
+# ── Safe Formatting Helper ────────────────────────────────────────────────────
+def _fmt(val, suffix='%', decimals=1, prefix=''):
+    if pd.isna(val) or val is None:
+        return 'N/A'
+    return f"{prefix}{val:.{decimals}f}{suffix}"
 
-def _fmt(val, suffix='%', decimals=1):
-    if pd.isna(val): return 'N/A'
-    return f'{round(val, decimals)}{suffix}'
+# ── Executive KPI Metric Strip ────────────────────────────────────────────────
+st.subheader(f'📌 Executive Universe Snapshot — FY{selected_yr}')
 
-c1.metric('Avg ROE',          _fmt(df['return_on_equity_pct'].mean()))
-c2.metric('Median P/E',       _fmt(df['pe_ratio'].median(), '×'))
-c3.metric('Median D/E',       _fmt(df['debt_to_equity'].median(), '×'))
-c4.metric('Total Companies',  str(df['company_id'].nunique()))
-c5.metric('Median Rev CAGR 5yr', _fmt(df['revenue_cagr_5yr'].median()))
-c6.metric('Debt-Free Cos',    str((df['debt_to_equity'] == 0).sum()))
+kpi1, kpi2, kpi3, kpi4, kpi5, kpi6 = st.columns(6)
+
+total_cos = df['company_id'].nunique()
+avg_roe = df['return_on_equity_pct'].mean()
+median_roce = df['return_on_capital_employed_pct'].median()
+median_de = df['debt_to_equity'].median()
+median_pe = df['pe_ratio'].median()
+debt_free_count = (df['debt_to_equity'] == 0).sum()
+
+kpi1.metric('🏢 Total Universe', f'{total_cos} Cos')
+kpi2.metric('📈 Mean ROE', _fmt(avg_roe, '%'))
+kpi3.metric('💎 Median ROCE', _fmt(median_roce, '%'))
+kpi4.metric('⚖️ Median Leverage (D/E)', _fmt(median_de, '×', 2))
+kpi5.metric('🏷️ Median P/E', _fmt(median_pe, '×', 1))
+kpi6.metric('🛡️ Debt-Free Leaders', f'{debt_free_count} Cos')
 
 st.divider()
 
-# ── Sector donut chart ────────────────────────────────────────────────────────
-col_donut, col_top5 = st.columns([1, 1])
+# ── Visual Analytics Grid ─────────────────────────────────────────────────────
+col_pie, col_ranks = st.columns([1.1, 1])
 
-with col_donut:
-    st.subheader('Sector Distribution')
+with col_pie:
+    st.subheader('Sector Market Representation (11 Sectors)')
     cos = get_companies()
-    sector_counts = cos.groupby('broad_sector')['id'].count().reset_index()
-    sector_counts.columns = ['Sector', 'Count']
-    fig = px.pie(
-        sector_counts, values='Count', names='Sector',
-        hole=0.45,
-        color_discrete_sequence=px.colors.qualitative.Set3,
-        template='plotly_dark',
+    sector_summary = cos.groupby('broad_sector').agg(Count=('id', 'count')).reset_index()
+    sector_summary.columns = ['Broad Sector', 'Enterprise Count']
+    
+    fig_pie = px.pie(
+        sector_summary,
+        values='Enterprise Count',
+        names='Broad Sector',
+        hole=0.48,
+        color_discrete_sequence=px.colors.qualitative.Prism,
+        template='plotly_dark'
     )
-    fig.update_traces(textposition='inside', textinfo='label+value')
-    fig.update_layout(height=380, showlegend=False,
-                      margin=dict(l=10, r=10, t=30, b=10))
-    st.plotly_chart(fig, use_container_width=True)
+    fig_pie.update_traces(
+        textposition='inside',
+        textinfo='percent+label',
+        marker=dict(line=dict(color='#0b0f19', width=2))
+    )
+    fig_pie.update_layout(
+        height=380,
+        showlegend=False,
+        margin=dict(l=10, r=10, t=20, b=10),
+        paper_bgcolor='rgba(0,0,0,0)',
+        transition=dict(duration=500, easing='cubic-in-out')
+    )
+    st.plotly_chart(fig_pie, use_container_width=True)
 
-# ── Top-5 by composite quality score ─────────────────────────────────────────
-with col_top5:
-    st.subheader('Top 5 — Composite Quality Score')
-    top5 = df.nlargest(5, 'composite_quality_score')[
-        ['company_id', 'company_name', 'broad_sector',
-         'return_on_equity_pct', 'composite_quality_score']
+with col_ranks:
+    st.subheader(f'Top 7 Compounders (Quality Score — FY{selected_yr})')
+    top7 = df.nlargest(7, 'composite_quality_score')[
+        ['company_id', 'company_name', 'broad_sector', 'return_on_equity_pct', 'return_on_capital_employed_pct', 'composite_quality_score']
     ].rename(columns={
-        'company_id': 'Ticker', 'company_name': 'Company',
+        'company_id': 'Ticker',
+        'company_name': 'Enterprise',
         'broad_sector': 'Sector',
-        'return_on_equity_pct': 'ROE%',
-        'composite_quality_score': 'Score',
+        'return_on_equity_pct': 'ROE (%)',
+        'return_on_capital_employed_pct': 'ROCE (%)',
+        'composite_quality_score': 'Quality Score'
     })
-    top5['ROE%']  = top5['ROE%'].round(1)
-    top5['Score'] = top5['Score'].round(1)
-    st.dataframe(top5, use_container_width=True, hide_index=True, height=220)
+    
+    st.dataframe(
+        top7.style.format({
+            'ROE (%)': '{:.1f}%',
+            'ROCE (%)': '{:.1f}%',
+            'Quality Score': '{:.1f}/100'
+        }),
+        use_container_width=True,
+        hide_index=True,
+        height=360
+    )
 
-# ── Sector median ROE bar ─────────────────────────────────────────────────────
 st.divider()
-st.subheader('Sector Median ROE (%)')
-sec_med = df.groupby('broad_sector')['return_on_equity_pct'].median().dropna().reset_index()
-sec_med.columns = ['Sector', 'Median ROE%']
-sec_med = sec_med.sort_values('Median ROE%', ascending=True)
-fig2 = px.bar(sec_med, x='Median ROE%', y='Sector', orientation='h',
-              template='plotly_dark', color='Median ROE%',
-              color_continuous_scale='Blues')
-fig2.update_layout(height=380, showlegend=False,
-                   margin=dict(l=10, r=10, t=20, b=10))
-st.plotly_chart(fig2, use_container_width=True)
+
+# ── Sector Fundamental Benchmark Bar Chart ────────────────────────────────────
+st.subheader('📊 Sector-Wise Capital Efficiency (Median ROCE & ROE %)')
+st.caption('Evaluates how effectively each industry converts invested capital and equity into operational profit.')
+
+sec_kpi = df.groupby('broad_sector').agg(
+    Median_ROCE=('return_on_capital_employed_pct', 'median'),
+    Median_ROE=('return_on_equity_pct', 'median')
+).dropna().reset_index()
+
+sec_kpi = sec_kpi.sort_values('Median_ROCE', ascending=True)
+
+fig_bar = go.Figure()
+fig_bar.add_trace(go.Bar(
+    y=sec_kpi['broad_sector'],
+    x=sec_kpi['Median_ROCE'],
+    name='Median ROCE (%)',
+    orientation='h',
+    marker_color='#06b6d4'
+))
+fig_bar.add_trace(go.Bar(
+    y=sec_kpi['broad_sector'],
+    x=sec_kpi['Median_ROE'],
+    name='Median ROE (%)',
+    orientation='h',
+    marker_color='#10b981'
+))
+
+fig_bar.update_layout(
+    barmode='group',
+    template='plotly_dark',
+    height=420,
+    margin=dict(l=10, r=10, t=20, b=10),
+    xaxis=dict(title='Percentage (%)', gridcolor='#1e293b'),
+    yaxis=dict(gridcolor='#1e293b'),
+    legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1),
+    paper_bgcolor='rgba(0,0,0,0)',
+    plot_bgcolor='rgba(15, 23, 42, 0.5)',
+    transition=dict(duration=500, easing='cubic-in-out')
+)
+st.plotly_chart(fig_bar, use_container_width=True)

@@ -20,6 +20,7 @@ DEFAULT_OUTPUT_DIR = ROOT_DIR / "output"
 SPRINT2_COLUMNS: dict[str, str] = {
 	"net_profit_margin_pct": "REAL",
 	"operating_profit_margin_pct": "REAL",
+	"return_on_equity_pct": "REAL",
 	"return_on_capital_employed_pct": "REAL",
 	"return_on_assets_pct": "REAL",
 	"ebit_cr": "REAL",

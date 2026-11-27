@@ -127,36 +127,29 @@ def get_peers(group_name: str) -> pd.DataFrame:
     and percentile ranks. Returns empty DataFrame if group not found.
     """
     with _conn() as conn:
-        pg = pd.read_sql(
-            "SELECT * FROM peer_groups WHERE peer_group_name=?",
+        df = pd.read_sql(
+            "SELECT * FROM peer_percentiles WHERE peer_group_name=?",
             conn, params=(group_name,)
         )
+        if not df.empty:
+            return df
+        # Fallback to peer_groups join financial_ratios
+        pg = pd.read_sql("SELECT * FROM peer_groups WHERE peer_group_name=?", conn, params=(group_name,))
         if pg.empty:
             return pd.DataFrame()
         members = pg['company_id'].tolist()
         placeholders = ','.join('?' * len(members))
-        fr = pd.read_sql(f"""
-            SELECT fr.*, c.company_name
+        return pd.read_sql(f"""
+            SELECT fr.*, c.company_name, pg.is_benchmark, pg.peer_group_name
             FROM financial_ratios fr
             JOIN (
                 SELECT company_id, MAX(year) AS yr
                 FROM financial_ratios GROUP BY company_id
             ) l ON fr.company_id=l.company_id AND fr.year=l.yr
             JOIN companies c ON fr.company_id=c.id
+            JOIN peer_groups pg ON fr.company_id=pg.company_id
             WHERE fr.company_id IN ({placeholders})
         """, conn, params=members)
-        pct = pd.read_sql(f"""
-            SELECT company_id, metric, percentile_rank
-            FROM peer_percentiles
-            WHERE peer_group_name=?
-        """, conn, params=(group_name,))
-
-    # Pivot percentile ranks: one row per company, one column per metric_pct
-    pct_wide = pct.pivot(index='company_id', columns='metric', values='percentile_rank')
-    pct_wide.columns = [f'{c}_pct' for c in pct_wide.columns]
-    result = fr.merge(pct_wide, on='company_id', how='left')
-    result = result.merge(pg[['company_id', 'is_benchmark']], on='company_id', how='left')
-    return result
 
 
 # ── 8. get_valuation ─────────────────────────────────────────────────────────
@@ -200,6 +193,15 @@ def get_latest_universe() -> pd.DataFrame:
 @st.cache_data(ttl=600)
 def get_pros_cons(ticker: str) -> pd.DataFrame:
     with _conn() as conn:
+        try:
+            df = pd.read_sql(
+                "SELECT type, text, confidence_pct FROM pros_cons_generated WHERE company_id=? ORDER BY confidence_pct DESC",
+                conn, params=(ticker,)
+            )
+            if not df.empty:
+                return df
+        except Exception:
+            pass
         return pd.read_sql(
             "SELECT pros, cons FROM prosandcons WHERE company_id=?",
             conn, params=(ticker,)

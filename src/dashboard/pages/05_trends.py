@@ -1,13 +1,9 @@
 """
-05_trends.py — Trends Analysis screen.
-
-Spec requirements:
-  ✅ Search + multi-metric selector (≤3)
-  ✅ 10-year line chart
-  ✅ YoY annotation
+05_trends.py — Multi-Metric Longitudinal Trends Analysis Screen.
 """
 
-import os, sys
+import os
+import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
 
 import streamlit as st
@@ -15,116 +11,146 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from src.dashboard.utils.db import get_companies, get_ratios
+from src.dashboard.utils.ui import inject_locomotive_ui, render_locomotive_ticker, render_page_header
 
-st.header('📈 Trends Analysis')
+# ── Inject Locomotive Styles & Live Ticker ────────────────────────────────────
+inject_locomotive_ui()
+render_locomotive_ticker()
 
-# ── Company selector ──────────────────────────────────────────────────────────
+# ── Page Header ───────────────────────────────────────────────────────────────
+render_page_header(
+    title="📈 Multi-Metric Longitudinal Trends Analysis",
+    subtitle="10-Year Historical Trajectory Modeling & YoY Structural Shift Analytics",
+    badge_text="10-Year History",
+    badge_class="badge-blue"
+)
+
+# ── Company Selector ──────────────────────────────────────────────────────────
 cos = get_companies()
 options = [f"{row['id']} — {row['company_name']}" for _, row in cos.iterrows()]
 options.sort()
 
-selected = st.selectbox('🔍 Select Company', options)
+selected = st.selectbox('🔍 Select Enterprise for Trend Analysis', options)
 if not selected:
     st.info('Please select a company to view trends.')
     st.stop()
 
 ticker = selected.split(' — ')[0].strip()
 
-# ── Metric selector (max 3) ───────────────────────────────────────────────────
+# ── Metric Selector (Max 3) ───────────────────────────────────────────────────
 AVAILABLE_METRICS = {
-    'return_on_equity_pct': 'ROE (%)',
     'return_on_capital_employed_pct': 'ROCE (%)',
-    'net_profit_margin_pct': 'Net Profit Margin (%)',
-    'current_ratio': 'Current Ratio',
-    'debt_to_equity': 'Debt/Equity',
-    'interest_coverage': 'Interest Coverage',
-    'revenue_cagr_5yr': 'Revenue CAGR 5yr (%)',
-    'pat_cagr_5yr': 'PAT CAGR 5yr (%)',
-    'free_cash_flow_cr': 'Free Cash Flow (Cr)',
-    'composite_quality_score': 'Composite Quality Score'
+    'return_on_equity_pct': 'ROE (%)',
+    'net_profit_margin_pct': 'Net Margin (%)',
+    'operating_profit_margin_pct': 'Operating Margin (%)',
+    'debt_to_equity': 'Debt-to-Equity (×)',
+    'interest_coverage': 'Interest Coverage (×)',
+    'revenue_cagr_5yr': '5Y Revenue CAGR (%)',
+    'free_cash_flow_cr': 'Free Cash Flow (₹ Cr)',
+    'composite_quality_score': 'Quality Score (0-100)'
 }
 
-selected_metrics = st.multiselect(
-    '📊 Select up to 3 metrics',
-    options=list(AVAILABLE_METRICS.values()),
-    default=[list(AVAILABLE_METRICS.values())[0]],
-    max_selections=3
-)
+col_s1, col_s2 = st.columns([2.5, 1])
+with col_s1:
+    selected_metrics = st.multiselect(
+        '📊 Select Up to 3 Key Metrics for Comparative Tracking',
+        options=list(AVAILABLE_METRICS.values()),
+        default=['ROCE (%)', 'ROE (%)'],
+        max_selections=3
+    )
+with col_s2:
+    norm_mode = st.checkbox('⚡ Normalize to Base 100 Index', value=False, help='Scales all metrics to 100 at the starting year to compare relative growth rates on a single axis.')
 
 if not selected_metrics:
-    st.warning('Please select at least one metric.')
+    st.warning('Please select at least one metric to visualize.')
     st.stop()
 
-# Reverse mapping
 metric_cols = [k for k, v in AVAILABLE_METRICS.items() if v in selected_metrics]
 
-# ── Load ratio data ───────────────────────────────────────────────────────────
+# ── Load Ratio Data ───────────────────────────────────────────────────────────
 ratios = get_ratios(ticker)
-
 if ratios.empty:
     st.warning(f'No historical data available for {ticker}')
     st.stop()
 
-# Sort by year and take last 10 years
 ratios = ratios.sort_values('year').tail(10)
 
-# ── Create trend chart ────────────────────────────────────────────────────────
+# ── Visual Trend Chart ────────────────────────────────────────────────────────
+st.subheader(f'Trajectory: {ticker} (Last {len(ratios)} Fiscal Periods)')
+
 fig = go.Figure()
+palette = ['#06b6d4', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6']
 
-colors = ['#4fc3f7', '#ffb74d', '#81c784']
-
-for idx, (col, label) in enumerate([(c, AVAILABLE_METRICS[c]) for c in metric_cols]):
+for idx, col in enumerate(metric_cols):
+    label = AVAILABLE_METRICS[col]
     if col not in ratios.columns:
         continue
     
-    values = ratios[col].fillna(0)
+    vals = ratios[col].fillna(0).values
     
+    if norm_mode and len(vals) > 0 and vals[0] != 0:
+        base = vals[0]
+        y_vals = [(v / base) * 100.0 for v in vals]
+        y_axis_name = "Index (Base Year = 100)"
+    else:
+        y_vals = vals
+        y_axis_name = "Raw Metric Value"
+        
     fig.add_trace(go.Scatter(
         x=ratios['year'],
-        y=values,
+        y=y_vals,
         name=label,
         mode='lines+markers',
-        line=dict(color=colors[idx % len(colors)], width=2.5),
-        marker=dict(size=6)
+        line=dict(color=palette[idx % len(palette)], width=3),
+        marker=dict(size=7)
     ))
 
 fig.update_layout(
-    title=f'10-Year Trend — {ticker}',
-    xaxis_title='Year',
-    yaxis_title='Value',
-    plot_bgcolor='#1e2235',
-    paper_bgcolor='#1e2235',
-    font_color='white',
-    height=450,
-    legend=dict(orientation='h', yanchor='bottom', y=1.02),
-    hovermode='x unified'
+    template='plotly_dark',
+    height=420,
+    margin=dict(l=10, r=10, t=20, b=10),
+    paper_bgcolor='rgba(0,0,0,0)',
+    plot_bgcolor='rgba(15, 23, 42, 0.5)',
+    xaxis=dict(title='Fiscal Period', gridcolor='#1e293b'),
+    yaxis=dict(title=y_axis_name, gridcolor='#1e293b'),
+    legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1),
+    hovermode='x unified',
+    transition=dict(duration=500, easing='cubic-in-out')
 )
-
 st.plotly_chart(fig, use_container_width=True)
 
-# ── YoY Change Table ──────────────────────────────────────────────────────────
-st.subheader('📊 Year-over-Year Changes')
+st.divider()
 
-yoy_data = []
-for col, label in [(c, AVAILABLE_METRICS[c]) for c in metric_cols]:
+# ── Year-Over-Year Velocity & Delta Table ──────────────────────────────────────
+st.subheader('📊 Year-over-Year (YoY) Velocity Table')
+
+yoy_rows = []
+years = ratios['year'].values
+
+for col in metric_cols:
+    label = AVAILABLE_METRICS[col]
     if col not in ratios.columns:
         continue
+    vals = ratios[col].values
     
-    values = ratios[col].fillna(0).values
-    years = ratios['year'].values
-    
-    for i in range(1, len(values)):
-        change = values[i] - values[i-1]
-        pct_change = (change / values[i-1] * 100) if values[i-1] != 0 else 0
-        yoy_data.append({
-            'Metric': label,
-            'Year': f'{years[i-1]} → {years[i]}',
-            'Absolute Change': round(change, 2),
-            'Percentage Change (%)': round(pct_change, 2)
-        })
+    for i in range(1, len(vals)):
+        v_prev = vals[i-1]
+        v_curr = vals[i]
+        
+        if pd.notna(v_curr) and pd.notna(v_prev):
+            diff = v_curr - v_prev
+            pct = ((diff / abs(v_prev)) * 100.0) if v_prev != 0 else 0.0
+            yoy_rows.append({
+                'Metric': label,
+                'Period Transition': f"{years[i-1]} → {years[i]}",
+                'Baseline Value': round(v_prev, 2),
+                'Subsequent Value': round(v_curr, 2),
+                'Absolute Delta': round(diff, 2),
+                'Relative Shift (%)': f"{pct:+.1f}%"
+            })
 
-if yoy_data:
-    yoy_df = pd.DataFrame(yoy_data)
-    st.dataframe(yoy_df, use_container_width=True, hide_index=True, height=300)
+if yoy_rows:
+    yoy_df = pd.DataFrame(yoy_rows)
+    st.dataframe(yoy_df, use_container_width=True, hide_index=True, height=320)
 else:
-    st.info('Not enough data points for year-over-year comparison.')
+    st.info('Insufficient longitudinal points for YoY comparison.')
