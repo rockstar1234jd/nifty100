@@ -1,0 +1,23 @@
+# Container image for Vercel Functions (OCI Container Runtime)
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app \
+    DB_PATH=/app/data/nifty100.db
+
+WORKDIR /app
+
+COPY requirements-vercel.txt ./requirements-vercel.txt
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements-vercel.txt
+
+COPY .streamlit ./.streamlit
+COPY src ./src
+COPY data/nifty100.db* ./data/
+RUN mkdir -p /app/reports/tearsheets
+
+EXPOSE 80
+
+CMD ["sh", "-c", "streamlit run src/dashboard/app.py --server.port=${PORT:-80} --server.address=0.0.0.0 --server.headless=true --server.enableCORS=false --server.enableXsrfProtection=false --browser.gatherUsageStats=false"]

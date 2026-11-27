@@ -1,0 +1,15 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+docs/
+reports/
+output/
+scripts/
+data/raw/
+data/supporting/
+*.docx
+*.pdf
+*.xlsx
