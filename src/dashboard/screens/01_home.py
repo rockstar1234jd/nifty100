@@ -13,18 +13,25 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.dashboard.utils.db import get_companies
-from src.dashboard.utils.ui import inject_locomotive_ui, render_locomotive_ticker, render_page_header, apply_plotly_locomotive
+from src.dashboard.utils.ui import (
+    apply_plotly_locomotive,
+    inject_locomotive_ui,
+    render_kpi_cards,
+    render_locomotive_ticker,
+    render_page_header,
+)
 
 DB_PATH = os.getenv('DB_PATH', 'data/nifty100.db')
 
-# ── Inject Locomotive Styles & Live Ticker ────────────────────────────────────
-inject_locomotive_ui()
-render_locomotive_ticker()
+# ── Inject Locomotive Styles & Live Ticker (when run standalone) ──────────────
+if not st.session_state.get('_router_active'):
+    inject_locomotive_ui()
+    render_locomotive_ticker()
 
 # ── Page Header ───────────────────────────────────────────────────────────────
 render_page_header(
-    title="🏠 Nifty 100 Market Overview & Macro Intelligence",
-    subtitle="Longitudinal Macroeconomic Performance, Sector Capital Concentration & Fundamental Benchmarks",
+    title="Market Overview & Macro Intelligence",
+    subtitle="Nifty 100 Financial Analytics  •  Longitudinal Performance  •  Sector Capital Concentration",
     badge_text="11 Broad Sectors",
     badge_class="badge-blue"
 )
@@ -72,21 +79,20 @@ def _fmt(val, suffix='%', decimals=1, prefix=''):
 # ── Executive KPI Metric Strip ────────────────────────────────────────────────
 st.subheader(f'📌 Executive Universe Snapshot — FY{selected_yr}')
 
-kpi1, kpi2, kpi3, kpi4, kpi5, kpi6 = st.columns(6)
-
 total_cos = df['company_id'].nunique()
-avg_roe = df['return_on_equity_pct'].mean()
+avg_roe = df['return_on_equity_pct'].median()
 median_roce = df['return_on_capital_employed_pct'].median()
 median_de = df['debt_to_equity'].median()
 median_pe = df['pe_ratio'].median()
 debt_free_count = (df['debt_to_equity'] == 0).sum()
 
-kpi1.metric('🏢 Total Universe', f'{total_cos} Cos')
-kpi2.metric('📈 Mean ROE', _fmt(avg_roe, '%'))
-kpi3.metric('💎 Median ROCE', _fmt(median_roce, '%'))
-kpi4.metric('⚖️ Median Leverage (D/E)', _fmt(median_de, '×', 2))
-kpi5.metric('🏷️ Median P/E', _fmt(median_pe, '×', 1))
-kpi6.metric('🛡️ Debt-Free Leaders', f'{debt_free_count} Cos')
+render_kpi_cards([
+    {'icon': '🏢', 'label': 'Universe Analyzed', 'value': f'{total_cos} Cos', 'sub': f'Fiscal Horizon FY{selected_yr}', 'tone': 'cyan'},
+    {'icon': '📈', 'label': 'Median ROE', 'value': _fmt(avg_roe, '%'), 'sub': 'Return on Equity', 'tone': 'emerald'},
+    {'icon': '💎', 'label': 'Median ROCE', 'value': _fmt(median_roce, '%'), 'sub': 'Capital Efficiency', 'tone': 'violet'},
+    {'icon': '⚖️', 'label': 'Median Leverage', 'value': _fmt(median_de, '×', 2), 'sub': f'{debt_free_count} Debt-Free Leaders', 'tone': 'sky'},
+    {'icon': '🏷️', 'label': 'Median P/E', 'value': _fmt(median_pe, '×', 1), 'sub': 'Universe Valuation Multiple', 'tone': 'slate'},
+])
 
 st.divider()
 

@@ -13,24 +13,26 @@ import plotly.graph_objects as go
 from src.dashboard.utils.db import get_companies, get_ratios
 from src.dashboard.utils.ui import inject_locomotive_ui, render_locomotive_ticker, render_page_header
 
-# ── Inject Locomotive Styles & Live Ticker ────────────────────────────────────
-inject_locomotive_ui()
-render_locomotive_ticker()
+# ── Inject Locomotive Styles & Live Ticker (when run standalone) ──────────────
+if not st.session_state.get('_router_active'):
+    inject_locomotive_ui()
+    render_locomotive_ticker()
 
 # ── Page Header ───────────────────────────────────────────────────────────────
 render_page_header(
-    title="📈 Multi-Metric Longitudinal Trends Analysis",
-    subtitle="10-Year Historical Trajectory Modeling & YoY Structural Shift Analytics",
+    title="Multi-Metric Longitudinal Trends Analysis",
+    subtitle="Nifty 100 Financial Analytics  •  10-Year Historical Trajectory  •  YoY Velocity Modeling",
     badge_text="10-Year History",
     badge_class="badge-blue"
 )
 
 # ── Company Selector ──────────────────────────────────────────────────────────
 cos = get_companies()
-options = [f"{row['id']} — {row['company_name']}" for _, row in cos.iterrows()]
-options.sort()
+options = sorted([f"{row['id']} — {row['company_name']}" for _, row in cos.iterrows()])
+cur_tk = st.session_state.get('selected_ticker', 'RELIANCE')
+def_idx = next((i for i, o in enumerate(options) if o.startswith(f"{cur_tk} —")), 0)
 
-selected = st.selectbox('🔍 Select Enterprise for Trend Analysis', options)
+selected = st.selectbox('🔍 Select Enterprise for Trend Analysis', options, index=def_idx)
 if not selected:
     st.info('Please select a company to view trends.')
     st.stop()

@@ -14,19 +14,25 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.dashboard.utils.db import get_companies
-from src.dashboard.utils.ui import inject_locomotive_ui, render_locomotive_ticker, render_page_header
+from src.dashboard.utils.ui import (
+    inject_locomotive_ui,
+    render_kpi_cards,
+    render_locomotive_ticker,
+    render_page_header,
+)
 
 DB_PATH = os.getenv('DB_PATH', 'data/nifty100.db')
 
-# ── Inject Locomotive Styles & Live Ticker ────────────────────────────────────
-inject_locomotive_ui()
-render_locomotive_ticker()
+# ── Inject Locomotive Styles & Live Ticker (when run standalone) ──────────────
+if not st.session_state.get('_router_active'):
+    inject_locomotive_ui()
+    render_locomotive_ticker()
 
 # ── Page Header ───────────────────────────────────────────────────────────────
 render_page_header(
-    title="💰 Corporate Capital Allocation Regimes",
-    subtitle="Behavioral Cash Flow Taxonomy (CFO vs CFI vs CFF) & Strategic Capital Migration Tracking",
-    badge_text="8 Behavioral Regimes",
+    title="Corporate Capital Allocation Regimes",
+    subtitle="Nifty 100 Financial Analytics  •  Behavioral Cash Flow Taxonomy  •  Strategic Regime Shifts",
+    badge_text="Capital Taxonomy",
     badge_class="badge-purple"
 )
 
@@ -49,16 +55,17 @@ latest_cap = cap_df.sort_values(['company_id', 'year'], ascending=[True, False])
 latest_cap = latest_cap.merge(companies[['id', 'company_name', 'broad_sector']], left_on='company_id', right_on='id', how='left')
 
 # ── Summary KPI Strip ─────────────────────────────────────────────────────────
-c1, c2, c3, c4 = st.columns(4)
 unique_patterns = latest_cap['pattern_label'].nunique()
 growth_count = (latest_cap['pattern_label'].str.contains('Growth', case=False, na=False)).sum()
 mature_count = (latest_cap['pattern_label'].str.contains('Mature|Dividend|Cow', case=False, na=False)).sum()
 shifts_count = len(changes_df)
 
-c1.metric('🧬 Allocation Archetypes', f'{unique_patterns} Regimes')
-c2.metric('🚀 Growth Reinvestors', f'{growth_count} Cos')
-c3.metric('👑 Mature / Dividend Kings', f'{mature_count} Cos')
-c4.metric('🔄 Historical Regime Shifts', f'{shifts_count} Transitions')
+render_kpi_cards([
+    {'icon': '🧬', 'label': 'Allocation Archetypes', 'value': f'{unique_patterns} Regimes', 'sub': 'Active Behavioral Patterns', 'tone': 'cyan'},
+    {'icon': '🚀', 'label': 'Growth Reinvestors', 'value': f'{growth_count} Cos', 'sub': 'Aggressive Capex Deployment', 'tone': 'emerald'},
+    {'icon': '👑', 'label': 'Mature / Dividend', 'value': f'{mature_count} Cos', 'sub': 'Shareholder Cash Return', 'tone': 'violet'},
+    {'icon': '🔄', 'label': 'Historical Regime Shifts', 'value': f'{shifts_count} Shifts', 'sub': 'Logged Longitudinal Pivots', 'tone': 'sky'},
+])
 
 st.divider()
 

@@ -53,7 +53,7 @@ def test_imports():
 def test_page_syntax():
     """Test all page files have valid Python syntax."""
     print("\nTesting page syntax...")
-    pages_dir = Path('src/dashboard/pages')
+    pages_dir = Path('src/dashboard/screens')
     
     if not pages_dir.exists():
         print(f"  ✗ Pages directory not found: {pages_dir}")

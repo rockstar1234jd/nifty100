@@ -1,6 +1,6 @@
 """
 app.py
-Main Streamlit entry point — N100 Financial Intelligence Platform dashboard.
+Main Streamlit router shell — N100 Financial Intelligence Platform.
 
 Run from project root:
     streamlit run src/dashboard/app.py
@@ -9,112 +9,67 @@ Run from project root:
 import os
 import sys
 
-# Make project root importable (covers all page files)
+# Make project root importable across all routed pages
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
-import pandas as pd
 import streamlit as st
-from src.dashboard.utils.db import get_latest_universe, get_companies
-from src.dashboard.utils.ui import inject_locomotive_ui, render_locomotive_ticker
+from src.dashboard.utils.db import get_companies
+from src.dashboard.utils.ui import (
+    inject_locomotive_ui,
+    render_locomotive_ticker,
+    render_sidebar_brand,
+)
 
 # ── Page config (must be the FIRST Streamlit call) ───────────────────────────
 st.set_page_config(
-    page_title='Nifty 100 Financial Intelligence | Data Science Platform',
-    page_icon='📈',
+    page_title='N100 | Financial Intelligence Platform',
+    page_icon='💎',
     layout='wide',
     initial_sidebar_state='expanded',
 )
 
-# ── Executive Dark FinTech Global CSS with Locomotive Motion ─────────────────
+st.session_state['_router_active'] = True
+
+# ── Aurora FinTech Design System & Sidebar Brand ─────────────────────────────
 inject_locomotive_ui()
+render_sidebar_brand()
 
-# ── Live Animated Locomotive Ticker ──────────────────────────────────────────
-render_locomotive_ticker()
-
-# ── Hero Banner ──────────────────────────────────────────────────────────────
-st.html("""
-<div class="hero-card">
-    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px;">
-        <div>
-            <h1 style="font-size: 2.2rem; margin: 0; letter-spacing: -0.02em;">
-                📈 <span class="shimmer-text">NIFTY 100 FINANCIAL INTELLIGENCE PLATFORM</span>
-            </h1>
-            <p style="font-size: 1.05rem; color: #cbd5e1; margin-top: 8px; margin-bottom: 14px; font-weight: 400;">
-                Production-Grade Quantitative Equity Analytics, Unsupervised Machine Learning Archetypes &amp; Forensic Cash Flow Auditing
-            </p>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <span class="badge-green"><span class="live-pulse"></span>LIVE DATA PIPELINE</span>
-                <span class="badge-blue">🏛️ 92 Enterprise Universe</span>
-                <span class="badge-green">📅 10-Year Longitudinal History</span>
-                <span class="badge-purple">🤖 KMeans Archetypes &amp; Centroids</span>
-                <span class="badge-blue">⚡ 14 Automated DQ Rules</span>
-            </div>
-        </div>
-    </div>
-</div>
-""")
-
-# ── Summary KPI Strip ─────────────────────────────────────────────────────────
+# ── Global Top Utility Bar (Brand + Ticker Search / Selector) ────────────────
 try:
-    df = get_latest_universe()
-    cos = get_companies()
+    cos_df = get_companies()
+    ticker_options = sorted([f"{r['id']} — {r['company_name']}" for _, r in cos_df.iterrows()])
+    default_idx = next((i for i, opt in enumerate(ticker_options) if opt.startswith('RELIANCE —')), 0)
+    if 'selected_ticker' not in st.session_state and ticker_options:
+        st.session_state['selected_ticker'] = ticker_options[default_idx].split(' — ')[0]
 
-    def safe_fmt(val, decimals=1, suffix=''):
-        if pd.isna(val) or val is None:
-            return 'N/A'
-        return f"{val:.{decimals}f}{suffix}"
+    tb_left, tb_right = st.columns([2.2, 1.3])
+    with tb_left:
+        render_locomotive_ticker()
+    with tb_right:
+        current_tk = st.session_state.get('selected_ticker', 'RELIANCE')
+        cur_idx = next((i for i, opt in enumerate(ticker_options) if opt.startswith(f"{current_tk} —")), default_idx)
+        chosen = st.selectbox(
+            'Select Company',
+            ticker_options,
+            index=cur_idx,
+            label_visibility='collapsed',
+            key='global_company_bar',
+        )
+        if chosen:
+            st.session_state['selected_ticker'] = chosen.split(' — ')[0].strip()
+except Exception:
+    render_locomotive_ticker()
 
-    c1, c2, c3, c4, c5, c6 = st.columns(6)
-    c1.metric('🏢 Companies Analyzed', f'{len(cos)}')
-    c2.metric('📈 Mean ROE (%)', safe_fmt(df['return_on_equity_pct'].mean(), 1, '%'))
-    c3.metric('⚖️ Median D/E', safe_fmt(df['debt_to_equity'].median(), 2, '×'))
-    c4.metric('🛡️ Debt-Free Leaders', f"{(df['debt_to_equity'] == 0).sum()}")
-    c5.metric('💰 Positive FCF', f"{(df['free_cash_flow_cr'] > 0).sum()}")
-    c6.metric('⭐ Median Quality Score', safe_fmt(df['composite_quality_score'].median(), 0, '/100'))
-except Exception as exc:
-    st.warning(f'Could not load summary metrics: {exc}')
-
-st.divider()
-
-# ── Examiner Executive Tour & Navigation Guide ────────────────────────────────
-with st.expander('🎯 **FOR EXTERNAL EXAMINER: Platform Architecture & Viva Guided Tour**', expanded=True):
-    col_a, col_b = st.columns([1.2, 1])
-    with col_a:
-        st.markdown("""
-        ### **🎓 Project Highlights & Technical Rigor**
-        This platform delivers end-to-end Data Science automation across India's premier **Nifty 100** enterprise universe:
-        
-        1. **Robust Data Engineering (ETL)**:
-           - Ingests **10+ years** of Balance Sheet, P&L, Cash Flow, and Market Cap filings for 92 companies.
-           - Enforces **14 strict Data Quality (DQ) Rules** with sector-median imputation for graceful degradation.
-        
-        2. **Financial Ratio & Scoring Engine**:
-           - Vectorized calculation of **20+ financial ratios** (ROCE, ROE, NPM, D/E, ICR, FCF).
-           - Multi-period compound growth (**3yr, 5yr, 10yr CAGR**) with division-by-zero protection.
-           - Multi-factor **Composite Quality Score (0-100)** ranking top fundamental compounders.
-        
-        3. **Machine Learning & Forensic Intelligence**:
-           - **Unsupervised K-Means Clustering (k=5)** with StandardScaler to discover company archetypes.
-           - **Forensic Cash Flow Quality**: Accrual anomaly detection (CFO vs Net Profit conversion).
-           - **Capital Allocation Classifier**: 8 behavioral patterns (Growth Reinvestor, Dividend King, Deleverager).
-        
-        4. **Institutional Reporting & PDF Generation**:
-           - Real-time generation of **2-Page Executive PDF Tearsheets** using Python ReportLab.
-        """)
-    with col_b:
-        st.markdown("""
-        ### **🧭 Recommended Viva Demonstration Flow**
-        Click through the **left sidebar** in this sequence for an optimal demonstration:
-        
-        - **01 Home / Market Overview**: Macro Nifty 100 benchmark, sector distribution, top quality leaders.
-        - **02 Company Profile**: Deep-dive single ticker analysis, 10-yr trends, and automated pros/cons.
-        - **03 Stock Screener**: Real-time multi-slider quantitative screening with 6 pre-built institutional presets.
-        - **04 Peer Comparison**: Plotly radar charts benchmarking any company against its industry peers.
-        - **05 Trends Analysis**: Multi-variable longitudinal 10-year trajectory comparison.
-        - **06 Sector Analysis**: Bubble visualization (X=Revenue, Y=ROE, Size=MarketCap) across 11 sectors.
-        - **07 Capital Allocation**: Treemap of 8 behavioral cash allocation regimes.
-        - **08 Annual Reports & Tearsheets**: Download BSE annual filings and **Instant Executive Tearsheets**.
-        - **09 Machine Learning & Forensics**: K-Means clustering archetypes, PCA projection, and distress alerts.
-        """)
-
-st.info('👈 **Navigate through all 9 interactive analytical screens using the left sidebar.**')
+# ── Native Multi-Page Router (No Viva / Examiner Tour Screen) ────────────────
+pg = st.navigation([
+    st.Page('screens/01_home.py', title='Overview', icon='🏠', url_path='home', default=True),
+    st.Page('screens/02_profile.py', title='Company Profile', icon='🏢', url_path='profile'),
+    st.Page('screens/03_screener.py', title='Screener', icon='🔎', url_path='screener'),
+    st.Page('screens/04_peers.py', title='Peer Comparison', icon='📊', url_path='peers'),
+    st.Page('screens/05_trends.py', title='Trends Analysis', icon='📈', url_path='trends'),
+    st.Page('screens/06_sectors.py', title='Sector Analysis', icon='🌐', url_path='sectors'),
+    st.Page('screens/07_capital.py', title='Capital Allocation', icon='💰', url_path='capital'),
+    st.Page('screens/08_reports.py', title='Valuation & Reports', icon='💎', url_path='reports'),
+    st.Page('screens/09_machine_learning.py', title='ML & Forensics', icon='🤖', url_path='machine_learning'),
+])
+pg.run()

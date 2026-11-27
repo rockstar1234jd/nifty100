@@ -17,14 +17,15 @@ from src.dashboard.utils.ui import inject_locomotive_ui, render_locomotive_ticke
 
 DB_PATH = os.getenv('DB_PATH', 'data/nifty100.db')
 
-# ── Inject Locomotive Styles & Live Ticker ────────────────────────────────────
-inject_locomotive_ui()
-render_locomotive_ticker()
+# ── Inject Locomotive Styles & Live Ticker (when run standalone) ──────────────
+if not st.session_state.get('_router_active'):
+    inject_locomotive_ui()
+    render_locomotive_ticker()
 
 # ── Page Header ───────────────────────────────────────────────────────────────
 render_page_header(
-    title="🏢 Industry Sector Deep-Dive & Macro Bubble Analysis",
-    subtitle="Capital Concentration, Sector Relative Margins & Market Capitalization Geometry",
+    title="Industry Sector Deep-Dive & Macro Bubble Analysis",
+    subtitle="Nifty 100 Financial Analytics  •  Capital Concentration  •  Market Capitalization Geometry",
     badge_text="Macro Dynamics",
     badge_class="badge-blue"
 )

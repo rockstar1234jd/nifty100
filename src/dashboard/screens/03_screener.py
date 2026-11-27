@@ -11,14 +11,15 @@ import pandas as pd
 from src.dashboard.utils.db import get_latest_universe
 from src.dashboard.utils.ui import inject_locomotive_ui, render_locomotive_ticker, render_page_header
 
-# ── Inject Locomotive Styles & Live Ticker ────────────────────────────────────
-inject_locomotive_ui()
-render_locomotive_ticker()
+# ── Inject Locomotive Styles & Live Ticker (when run standalone) ──────────────
+if not st.session_state.get('_router_active'):
+    inject_locomotive_ui()
+    render_locomotive_ticker()
 
 # ── Page Header ───────────────────────────────────────────────────────────────
 render_page_header(
-    title="🔎 Institutional Multi-Factor Stock Screener",
-    subtitle="Real-Time Fundamental Quantitative Filtering Across 92 Nifty 100 Enterprises",
+    title="Institutional Multi-Factor Stock Screener",
+    subtitle="Nifty 100 Financial Analytics  •  Real-Time Quantitative Filtering Across 92 Enterprises",
     badge_text="Dynamic Sliders",
     badge_class="badge-green"
 )

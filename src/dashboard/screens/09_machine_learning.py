@@ -20,18 +20,24 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.dashboard.utils.db import get_companies
-from src.dashboard.utils.ui import inject_locomotive_ui, render_locomotive_ticker, render_page_header
+from src.dashboard.utils.ui import (
+    inject_locomotive_ui,
+    render_kpi_cards,
+    render_locomotive_ticker,
+    render_page_header,
+)
 
 DB_PATH = os.getenv('DB_PATH', 'data/nifty100.db')
 
-# ── Inject Locomotive Styles & Live Ticker ────────────────────────────────────
-inject_locomotive_ui()
-render_locomotive_ticker()
+# ── Inject Locomotive Styles & Live Ticker (when run standalone) ──────────────
+if not st.session_state.get('_router_active'):
+    inject_locomotive_ui()
+    render_locomotive_ticker()
 
 # ── Page Header ───────────────────────────────────────────────────────────────
 render_page_header(
-    title="🤖 Machine Learning & Forensic Intelligence",
-    subtitle="Unsupervised Clustering Archetypes, Centroid Geometry & Forensic Earnings Quality Analysis",
+    title="Machine Learning & Forensic Intelligence",
+    subtitle="Nifty 100 Financial Analytics  •  Unsupervised K-Means Archetypes  •  Accrual & Distress Forensics",
     badge_text="K-Means (k=5) + Forensics",
     badge_class="badge-purple"
 )
@@ -84,16 +90,17 @@ def load_ml_data():
 merged_df, distress_df = load_ml_data()
 
 # ── Summary KPI Tiles ─────────────────────────────────────────────────────────
-c1, c2, c3, c4 = st.columns(4)
 unique_clusters = merged_df['cluster_name'].nunique()
 avg_distance = merged_df['distance_from_centroid'].mean()
 high_distress_count = (merged_df['distress_signal'] == 'YES').sum()
 accrual_risks = (merged_df['cfo_quality_label'] == 'Accrual Risk').sum()
 
-c1.metric('🧬 ML Archetypes', f'{unique_clusters} Clusters')
-c2.metric('📐 Mean Centroid Distance', f'{avg_distance:.2f}')
-c3.metric('⚠️ Distress Alerts', f'{high_distress_count} Companies')
-c4.metric('🚩 Accrual Outliers', f'{accrual_risks} Companies')
+render_kpi_cards([
+    {'icon': '🧬', 'label': 'ML Archetypes', 'value': f'{unique_clusters} Clusters', 'sub': 'K-Means Feature Cohorts', 'tone': 'cyan'},
+    {'icon': '📐', 'label': 'Mean Centroid Dist.', 'value': f'{avg_distance:.2f}', 'sub': 'Euclidean Dispersion', 'tone': 'violet'},
+    {'icon': '⚠️', 'label': 'Distress Alerts', 'value': f'{high_distress_count} Cos', 'sub': 'Negative CFO + Debt Inflow', 'tone': 'emerald'},
+    {'icon': '🚩', 'label': 'Accrual Outliers', 'value': f'{accrual_risks} Cos', 'sub': 'Low Cash Profit Conversion', 'tone': 'sky'},
+])
 
 st.divider()
 
@@ -313,7 +320,7 @@ with tab3:
         st.plotly_chart(fig_sev, use_container_width=True)
         
         st.info("""
-        **Examiner Note on Financial Institutions:**
+        **Analytical Note on Financial Institutions:**
         Banks & NBFCs naturally operate with negative CFO due to loan disbursements treated as operational outflows. 
         Our engine automatically bypasses standard non-banking leverage penalties for financial entities.
         """)

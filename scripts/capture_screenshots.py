@@ -17,13 +17,12 @@ from pathlib import Path
 import websockets
 
 CHROME_PATH = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
-BASE_URL = "http://localhost:8507"
+BASE_URL = "http://localhost:8512"
 OUT_DIR = Path("reports/figures")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 PAGES = [
-    ("screen_landing.png", "/", None, 0),
-    ("screen_01_home.png", "/home", None, 0),
+    ("screen_01_home.png", "/", None, 0),
     ("screen_02_profile.png", "/profile", None, 0),
     ("screen_02_profile_pros.png", "/profile", None, 580),
     ("screen_03_screener.png", "/screener", None, 0),
@@ -42,11 +41,16 @@ if "--pros-only" in sys.argv:
 async def capture_all():
     st_proc = subprocess.Popen(
         [sys.executable, "-m", "streamlit", "run", "src/dashboard/app.py",
-         "--server.port", "8507", "--server.headless", "true", "--browser.gatherUsageStats", "false"],
+         "--server.port", "8512", "--server.headless", "true", "--browser.gatherUsageStats", "false"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    await asyncio.sleep(4.5)
+    for _ in range(40):
+        try:
+            urllib.request.urlopen("http://127.0.0.1:8512", timeout=1)
+            break
+        except Exception:
+            await asyncio.sleep(0.5)
     port = 9229
     tmp_dir = tempfile.mkdtemp(prefix="n100_chrome_")
     proc = subprocess.Popen(

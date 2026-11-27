@@ -14,28 +14,35 @@ import streamlit as st
 from src.dashboard.utils.db import (
     get_companies, get_ratios, get_pl, get_bs, get_pros_cons
 )
-from src.dashboard.utils.ui import inject_locomotive_ui, render_locomotive_ticker, render_page_header
+from src.dashboard.utils.ui import (
+    inject_locomotive_ui,
+    render_kpi_cards,
+    render_locomotive_ticker,
+    render_page_header,
+)
 
 DB_PATH = os.getenv('DB_PATH', 'data/nifty100.db')
 
-# ── Inject Locomotive Styles & Live Ticker ────────────────────────────────────
-inject_locomotive_ui()
-render_locomotive_ticker()
+# ── Inject Locomotive Styles & Live Ticker (when run standalone) ──────────────
+if not st.session_state.get('_router_active'):
+    inject_locomotive_ui()
+    render_locomotive_ticker()
 
 # ── Page Header ───────────────────────────────────────────────────────────────
 render_page_header(
-    title="🏢 Deep-Dive Enterprise Profile",
-    subtitle="Comprehensive 10-Year Financial History, Capital Structure & Automated Fundamental Insights",
+    title="Enterprise Fundamental Profile",
+    subtitle="Nifty 100 Financial Analytics  •  10-Year Accounting History  •  Capital Structure & Insights",
     badge_text="Fundamental Deep-Dive",
     badge_class="badge-blue"
 )
 
 # ── Company Search & Selector ─────────────────────────────────────────────────
 cos = get_companies()
-options = [f"{row['id']} — {row['company_name']}" for _, row in cos.iterrows()]
-options.sort()
+options = sorted([f"{row['id']} — {row['company_name']}" for _, row in cos.iterrows()])
+cur_tk = st.session_state.get('selected_ticker', 'RELIANCE')
+def_idx = next((i for i, o in enumerate(options) if o.startswith(f"{cur_tk} —")), 0)
 
-search_val = st.selectbox('🔍 Search Enterprise (Select by Ticker or Name)', options)
+search_val = st.selectbox('🔍 Search Enterprise (Select by Ticker or Name)', options, index=def_idx)
 if not search_val:
     st.info('Select a company to view its analytical profile.')
     st.stop()
@@ -64,54 +71,54 @@ val = val_df.iloc[0] if not val_df.empty else {}
 
 # ── Company Header Card ───────────────────────────────────────────────────────
 st.html(f"""
-<div style="background: linear-gradient(135deg, #131b2e 0%, #1e293b 100%); padding: 18px 22px; border-radius: 12px; border: 1px solid #334155; margin-bottom: 20px;">
+<div class="glass-panel" style="margin-bottom: 16px;">
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
         <div>
-            <h2 style="color: #ffffff; margin: 0; font-size: 1.6rem; font-weight: 700;">{co['company_name']} <span style="color: #06b6d4; font-size: 1.1rem;">({co['id']})</span></h2>
-            <p style="color: #94a3b8; margin: 4px 0 0 0; font-size: 0.9rem;">
+            <h2 style="color: #ffffff; margin: 0; font-size: 1.55rem; font-weight: 800;">{co['company_name']} <span style="color: #22d3ee; font-size: 1.1rem;">({co['id']})</span></h2>
+            <p style="color: #94a3b8; margin: 4px 0 0 0; font-size: 0.88rem;">
                 <b>Broad Sector:</b> {co.get('broad_sector', 'N/A')} &nbsp;•&nbsp; 
                 <b>Sub-Sector:</b> {co.get('sub_sector', 'N/A')} &nbsp;•&nbsp; 
-                <b>BSE Ticker:</b> {co.get('bse_code', co['id'])}
+                <b>Ticker:</b> {co['id']}
             </p>
         </div>
-        <div style="text-align: right;">
-            <span style="background: #1e3a8a; color: #93c5fd; padding: 5px 12px; border-radius: 9999px; font-weight: 600; font-size: 0.85rem; border: 1px solid #3b82f6;">
-                ₹{val.get('market_cap_crore', 0):,.0f} Cr MCap
-            </span>
-            <span style="background: #064e3b; color: #6ee7b7; padding: 5px 12px; border-radius: 9999px; font-weight: 600; font-size: 0.85rem; border: 1px solid #10b981; margin-left: 6px;">
-                P/E: {val.get('pe_ratio', 0):.1f}×
-            </span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <span class="badge-blue">₹{val.get('market_cap_crore', 0):,.0f} Cr MCap</span>
+            <span class="badge-green">P/E: {val.get('pe_ratio', 0):.1f}×</span>
         </div>
     </div>
 </div>
 """)
 
-# ── 6 KPI Metric Strip ────────────────────────────────────────────────────────
+# ── 5 Glowing KPI Cards ───────────────────────────────────────────────────────
 def _v(df, col, fmt='.1f', suffix='%', prefix=''):
     if df.empty or col not in df.columns:
         return 'N/A'
-    val = df.sort_values('year').iloc[-1].get(col)
-    if val is None or pd.isna(val):
+    val_num = df.sort_values('year').iloc[-1].get(col)
+    if val_num is None or pd.isna(val_num):
         return 'N/A'
-    return f"{prefix}{float(val):{fmt}}{suffix}"
+    return f"{prefix}{float(val_num):{fmt}}{suffix}"
 
-def _delta(df, col):
+def _delta_pair(df, col):
     if df.empty or col not in df.columns or len(df) < 2:
-        return None
+        return None, True
     vals = df.sort_values('year')[col].dropna()
     if len(vals) < 2:
-        return None
+        return None, True
     delta = float(vals.iloc[-1]) - float(vals.iloc[-2])
-    return f"{delta:+.1f}pp"
+    arrow = '▲' if delta >= 0 else '▼'
+    return f"{arrow} {delta:+.1f}pp", (delta >= 0)
 
 if not ratios.empty:
-    c1, c2, c3, c4, c5, c6 = st.columns(6)
-    c1.metric('Return on Equity (ROE)', _v(ratios, 'return_on_equity_pct'), _delta(ratios, 'return_on_equity_pct'))
-    c2.metric('Return on Capital (ROCE)', _v(ratios, 'return_on_capital_employed_pct'), _delta(ratios, 'return_on_capital_employed_pct'))
-    c3.metric('Net Profit Margin', _v(ratios, 'net_profit_margin_pct'), _delta(ratios, 'net_profit_margin_pct'))
-    c4.metric('Debt-to-Equity (D/E)', _v(ratios, 'debt_to_equity', '.2f', '×'), None)
-    c5.metric('5-Yr Revenue CAGR', _v(ratios, 'revenue_cagr_5yr'), None)
-    c6.metric('Free Cash Flow', _v(ratios, 'free_cash_flow_cr', '.0f', ' Cr', prefix='₹'), None)
+    d_roe, p_roe = _delta_pair(ratios, 'return_on_equity_pct')
+    d_roce, p_roce = _delta_pair(ratios, 'return_on_capital_employed_pct')
+    d_npm, p_npm = _delta_pair(ratios, 'net_profit_margin_pct')
+    render_kpi_cards([
+        {'icon': '📈', 'label': 'Return on Equity', 'value': _v(ratios, 'return_on_equity_pct'), 'delta': d_roe, 'delta_pos': p_roe, 'sub': 'YoY Equity Return', 'tone': 'cyan'},
+        {'icon': '💎', 'label': 'Return on Capital', 'value': _v(ratios, 'return_on_capital_employed_pct'), 'delta': d_roce, 'delta_pos': p_roce, 'sub': 'ROCE Efficiency', 'tone': 'violet'},
+        {'icon': '💰', 'label': 'Net Profit Margin', 'value': _v(ratios, 'net_profit_margin_pct'), 'delta': d_npm, 'delta_pos': p_npm, 'sub': 'Bottom-Line Margin', 'tone': 'emerald'},
+        {'icon': '⚖️', 'label': 'Debt-to-Equity', 'value': _v(ratios, 'debt_to_equity', '.2f', '×'), 'sub': f"5Y Rev CAGR: {_v(ratios, 'revenue_cagr_5yr')}", 'tone': 'sky'},
+        {'icon': '🪙', 'label': 'Free Cash Flow', 'value': _v(ratios, 'free_cash_flow_cr', '.0f', ' Cr', prefix='₹'), 'sub': 'Latest Fiscal Period', 'tone': 'slate'},
+    ])
 
 st.divider()
 

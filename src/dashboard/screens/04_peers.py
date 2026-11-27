@@ -11,16 +11,22 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from src.dashboard.utils.db import get_peers, get_peer_group_names
-from src.dashboard.utils.ui import inject_locomotive_ui, render_locomotive_ticker, render_page_header
+from src.dashboard.utils.ui import (
+    inject_locomotive_ui,
+    render_kpi_cards,
+    render_locomotive_ticker,
+    render_page_header,
+)
 
-# ── Inject Locomotive Styles & Live Ticker ────────────────────────────────────
-inject_locomotive_ui()
-render_locomotive_ticker()
+# ── Inject Locomotive Styles & Live Ticker (when run standalone) ──────────────
+if not st.session_state.get('_router_active'):
+    inject_locomotive_ui()
+    render_locomotive_ticker()
 
 # ── Page Header ───────────────────────────────────────────────────────────────
 render_page_header(
-    title="🔄 Peer Group Benchmarking & Radar Intelligence",
-    subtitle="Multi-Dimensional Comparative Analytics Against Industry Cohort Medians",
+    title="Peer Group Benchmarking & Radar Intelligence",
+    subtitle="Nifty 100 Financial Analytics  •  Multi-Dimensional Comparative Analytics vs Industry Medians",
     badge_text="Radar Analytics",
     badge_class="badge-purple"
 )
@@ -53,11 +59,12 @@ co_code = company_row.get('company_id', company_row.get('id', selected_company))
 # ── Summary KPI Row for Cohort ────────────────────────────────────────────────
 st.subheader(f'📌 Cohort Profile: {selected_group} ({len(peers_df)} Enterprises)')
 
-c_m1, c_m2, c_m3, c_m4 = st.columns(4)
-c_m1.metric('Cohort Size', f'{len(peers_df)} Cos')
-c_m2.metric('Cohort Mean ROE', f"{peers_df['return_on_equity_pct'].mean():.1f}%")
-c_m3.metric('Cohort Mean ROCE', f"{peers_df['return_on_capital_employed_pct'].mean():.1f}%")
-c_m4.metric('Cohort Median D/E', f"{peers_df['debt_to_equity'].median():.2f}×")
+render_kpi_cards([
+    {'icon': '🏢', 'label': 'Cohort Size', 'value': f'{len(peers_df)} Cos', 'sub': selected_group, 'tone': 'cyan'},
+    {'icon': '📈', 'label': 'Cohort Mean ROE', 'value': f"{peers_df['return_on_equity_pct'].mean():.1f}%", 'sub': 'Equity Efficiency', 'tone': 'emerald'},
+    {'icon': '💎', 'label': 'Cohort Mean ROCE', 'value': f"{peers_df['return_on_capital_employed_pct'].mean():.1f}%", 'sub': 'Capital Efficiency', 'tone': 'violet'},
+    {'icon': '⚖️', 'label': 'Cohort Median D/E', 'value': f"{peers_df['debt_to_equity'].median():.2f}×", 'sub': 'Peer Leverage Baseline', 'tone': 'sky'},
+])
 
 st.divider()
 
